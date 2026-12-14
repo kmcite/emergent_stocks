@@ -1,28 +1,19 @@
 name: emergent_stocks
 description: "Medicine bag — inventory, expiry, and dispensing."
 publish_to: "none"
-version: 0.1.0
+version: 0.2.0
 
 environment:
-  sdk: ^3.13.0
+  sdk: ^3.13.7
+  flutter: '>=3.44.0'
 
 dependencies:
   flutter:
     sdk: flutter
-  objectbox: ^5.2.0
-  objectbox_flutter_libs: ^5.2.0
-  path: ^1.9.1
-  path_provider: ^2.1.5
-  shared_preferences: ^2.3.3
-  http: ^1.2.2
-  navigation: 
-    path:
-      ..//navigation
-
+  shared_database:
+    path: ../../next_generation/shared_database
 
 dev_dependencies:
-  objectbox_generator: ^5.2.0
-  build_runner: ^2.7.1
   flutter_launcher_icons: ^0.14.4
   flutter_native_splash: ^2.4.6
   flutter_test:

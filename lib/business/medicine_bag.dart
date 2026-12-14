@@ -1,4 +1,4 @@
-import 'package:emergent_stocks/models/emergent_stock.dart';
+import 'package:emergent_stocks/domain/models/emergent_stock.dart';
 import 'package:emergent_stocks/utils/core.dart';
 import 'package:emergent_stocks/utils/medicine_expiry.dart';
 import 'package:emergent_stocks/utils/provider.dart';

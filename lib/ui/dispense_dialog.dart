@@ -1,19 +1,19 @@
 import 'package:emergent_stocks/business/dispense_form_manager.dart';
-import 'package:emergent_stocks/business/stocks_manager.dart';
+import 'package:emergent_stocks/domain/repositories/stocks_repository.dart';
 import 'package:emergent_stocks/ui/theme/liquid_glass.dart';
 import 'package:emergent_stocks/utils/core.dart';
+import 'package:emergent_stocks/utils/navigation.dart';
 import 'package:flutter/material.dart';
-import 'package:navigation/navigation.dart';
 
 class DispenseDialog extends SignalConsumer {
   const DispenseDialog({super.key, this.preselectStockId});
 
-  final int? preselectStockId;
+  final String? preselectStockId;
 
   @override
   Widget build(BuildContext context) {
     final form = dispenseFormProvider(context);
-    final stocks = stocksProvider(context);
+    final stocks = stocksRepositoryProvider(context);
     final available = stocks.stocks.where((s) => s.count > 0).toList();
 
     if (preselectStockId != null) {
@@ -31,7 +31,7 @@ class DispenseDialog extends SignalConsumer {
           if (available.isEmpty)
             const Text('No medicines with stock on hand. Add inventory first.')
           else ...[
-            DropdownMenu<int>(
+            DropdownMenu<String>(
               initialSelection: form.selectedStockId(),
               label: const Text('Medicine'),
               expandedInsets: EdgeInsets.zero,
@@ -86,8 +86,8 @@ class DispenseDialog extends SignalConsumer {
                 const SizedBox(width: 12),
                 FilledButton(
                   onPressed: form.isValid
-                      ? () {
-                          final err = form.submit(onDone: context.pop);
+                      ? () async {
+                          final err = await form.submit(onDone: context.pop);
                           if (err != null && context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(content: Text(err)),

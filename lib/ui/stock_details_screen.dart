@@ -1,21 +1,21 @@
-import 'package:emergent_stocks/business/stocks_manager.dart';
-import 'package:emergent_stocks/models/emergent_stock.dart';
+import 'package:emergent_stocks/domain/models/emergent_stock.dart';
+import 'package:emergent_stocks/domain/repositories/stocks_repository.dart';
 import 'package:emergent_stocks/ui/delete_stock_dialog.dart';
 import 'package:emergent_stocks/ui/stock_edit_dialog.dart';
 import 'package:emergent_stocks/ui/theme/liquid_glass.dart';
 import 'package:emergent_stocks/utils/core.dart';
 import 'package:emergent_stocks/utils/medicine_expiry.dart';
+import 'package:emergent_stocks/utils/navigation.dart';
 import 'package:flutter/material.dart';
-import 'package:navigation/navigation.dart';
 
 class StockDetailsScreen extends SignalConsumer {
-  final int stockId;
+  final String stockId;
 
   const StockDetailsScreen({super.key, required this.stockId});
 
   @override
   Widget build(BuildContext context) {
-    final stocksManager = stocksProvider(context);
+    final stocksManager = stocksRepositoryProvider(context);
     final colors = Theme.of(context).colorScheme;
 
     EmergentStock? medicine;

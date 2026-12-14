@@ -1,14 +1,14 @@
-import 'package:emergent_stocks/models/emergent_stock.dart';
-import 'package:emergent_stocks/services/database.dart';
+import 'package:emergent_stocks/domain/models/emergent_stock.dart';
+import 'package:emergent_stocks/domain/repositories/stocks_repository.dart';
 import 'package:emergent_stocks/utils/core.dart';
 import 'package:emergent_stocks/utils/medicine_expiry.dart';
 import 'package:emergent_stocks/utils/provider.dart';
 
 final newStockProvider = provider(
-  (f) => NewStockManager(databaseServiceProvider(f)),
+  (f) => NewStockManager(stocksRepositoryProvider(f)),
 );
 
-class NewStockManager(final DatabaseService db) {
+class NewStockManager(final StocksRepository stocks) {
   final name = signal('');
   final genericName = signal('');
   final strength = signal('');
@@ -45,7 +45,7 @@ class NewStockManager(final DatabaseService db) {
     return DateTime.fromMillisecondsSinceEpoch(ms);
   }
 
-  void put({void Function()? onStockSaved}) {
+  Future<void> put({void Function()? onStockSaved}) async {
     if (!isNewStockValid) return;
 
     final stock = EmergentStock()
@@ -57,7 +57,7 @@ class NewStockManager(final DatabaseService db) {
       ..notes = notes().trim()
       ..expiryDateMs = expiryDateMs();
 
-    db.put(stock);
+    await stocks.putStock(stock);
     onStockSaved?.call();
     clearForm();
   }

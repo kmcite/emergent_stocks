@@ -4,15 +4,14 @@ import 'package:flutter/widgets.dart';
 // ConsumerMixin.
 //
 // Versions: one global clock stamps every change. A source's version only
-// moves when its value actually changed (a Signal skips equal writes, a
-// Computed skips equal results), and a consumer remembers the version of each
-// source it read. That is how a consumer answers "did anything I care about
-// move?" — and why an effect, or a widget, is not woken when a derivation
-// above it recomputed to an equal value.
+// moves when its value actually changed (a Signal skips equal writes), and a
+// consumer remembers the version of each source it read. That is how a
+// consumer answers "did anything I care about move?" — and why an effect, or
+// a widget, is not woken when a value recomputed to an equal result.
 //
-// Equality: `==` by default. Pass `equals` when a derivation builds a new
-// collection on every run (`setEquals`, `listEquals`, `mapEquals` from
-// foundation), and an equal result keeps the old version.
+// Equality: `==` by default. Pass `equals` when a signal holds a rebuilt
+// collection on every write (`setEquals`, `listEquals`, `mapEquals` from
+// foundation), and an equal write keeps the old version.
 //
 // Name: Source.name is optional and only used for debugging, which is why it
 // shows up in toString and in error messages.
@@ -28,20 +27,6 @@ final globalConsumers = <ConsumerMixin>[];
 class Consumer(
   @override final void Function() onNotify,
 ) with ConsumerMixin;
-
-/// Runs [untracking] with nothing tracking, so the reads inside it create no
-/// dependencies.
-T untrack<T>(T Function() untracking) {
-  final copy = globalConsumers.toList();
-  globalConsumers.clear();
-  try {
-    return untracking();
-  } finally {
-    globalConsumers
-      ..clear()
-      ..addAll(copy);
-  }
-}
 
 /// Runs [track] as [consumer], recording every [Source] it reads.
 ///
@@ -85,9 +70,6 @@ mixin ConsumerMixin {
   }
 
   /// Reports whether any observed source moved past the recorded version.
-  ///
-  /// Stale computeds are pulled up to date first, so the comparison sees the
-  /// fresh version rather than the one they are about to replace.
   bool get hasChanged {
     if (versions.isEmpty) return true;
     for (final entry in versions.entries) {
@@ -126,7 +108,7 @@ class Source {
   }
 
   /// Brings this source up to date before a version comparison. Pushed sources
-  /// are always current; [Computed] recomputes while it is stale.
+  /// are always current; override to pull lazily-evaluated values forward.
   void refresh() {}
 
   /// Publishes a change: stamps a new version and notifies every consumer.
@@ -149,10 +131,10 @@ class Source {
 
 // ─── Primitives ─────────────────────────────────────────────────────────
 
-/// Compares the previous and the next value of a [Signal] or [Computed].
+/// Compares the previous and the next value of a [Signal].
 ///
 /// The default is `==`; pass something looser when the value is rebuilt every
-/// time, e.g. `equals: setEquals` for a computed that returns a fresh set.
+/// time, e.g. `equals: setEquals` for a signal that holds a fresh set.
 typedef Equality<T> = bool Function(T previous, T next);
 
 bool _same<T>(T previous, T next) => previous == next;
@@ -192,102 +174,6 @@ class Signal<T> extends Source {
   void set(T newValue) => value = newValue;
 }
 
-mixin Callable<T> {
-  T call();
-}
-
-/// A memoized derivation: marked by pushes, evaluated on read.
-///
-/// Pass [equals] when the computation produces a new collection on every run,
-/// so an equal result keeps the old version instead of waking its consumers:
-/// `computed(() => {...}, equals: setEquals)`.
-class Computed<T> extends Source with ConsumerMixin, Callable<T> {
-  Computed(this._compute, {super.name, Equality<T>? equals})
-    : _equals = equals ?? _same;
-
-  final T Function() _compute;
-  final Equality<T> _equals;
-
-  T? _cached;
-  bool _hasValue = false;
-  bool _dirty = true;
-  bool _computing = false;
-
-  @override
-  VoidCallback get onNotify => _markDirty;
-
-  /// Its value is unknown until it is read, so the change is passed on and
-  /// each consumer decides on its next read whether this computed really
-  /// produced something new.
-  void _markDirty() {
-    if (_dirty) return;
-    _dirty = true;
-    for (final consumer in consumers.toList()) {
-      consumer.onNotify();
-    }
-  }
-
-  @override
-  void refresh() {
-    if (_hasValue && !_dirty) return;
-    // Mark clean before pulling: if a dependency leads back here, this
-    // computed answers with its last value instead of recursing.
-    _dirty = false;
-    if (!_hasValue || hasChanged) _evaluate();
-  }
-
-  void _evaluate() {
-    if (_computing) {
-      throw StateError(
-        '$this read itself while computing; a derivation must not depend on '
-        'its own value.',
-      );
-    }
-    _computing = true;
-    try {
-      final next = track(this, _compute);
-      final changed = !_hasValue || !_equals(_cached as T, next);
-      _cached = next;
-      _hasValue = true;
-      // Only a real change earns a new version, so a recompute that lands on
-      // an equal value leaves every consumer where it was.
-      if (changed) version = ++globalVersion;
-    } finally {
-      _computing = false;
-    }
-  }
-
-  T get value {
-    // Refresh before linking so a consumer snapshots the fresh version, not
-    // the one this computed is about to replace.
-    refresh();
-    return link(_cached as T);
-  }
-
-  T get state => value;
-
-  @override
-  T call() => value;
-}
-
-/// Runs its body for side effects, once per change that reaches it.
-class Effect with ConsumerMixin {
-  Effect(this._callback, {this.name});
-
-  final VoidCallback _callback;
-
-  /// Optional label used by [toString].
-  final String? name;
-
-  @override
-  VoidCallback get onNotify => () {
-    if (hasChanged) track(this, _callback);
-  };
-
-  @override
-  String toString() => name == null ? 'Effect' : 'Effect($name)';
-}
-
 // ─── Factories ──────────────────────────────────────────────────────────
 
 Signal<T> signal<T>(T initialValue, {String? name, Equality<T>? equals}) =>
@@ -295,17 +181,6 @@ Signal<T> signal<T>(T initialValue, {String? name, Equality<T>? equals}) =>
 
 Signal<T?> nullSignal<T>({String? name, Equality<T?>? equals}) =>
     Signal<T?>(null, name: name, equals: equals);
-
-Computed<T> computed<T>(
-  T Function() compute, {
-  String? name,
-  Equality<T>? equals,
-}) => Computed<T>(compute, name: name, equals: equals);
-
-/// Creates an [Effect] and returns its [Effect.dispose], so the caller can
-/// cancel it: `final cancel = effect(...); cancel();`.
-VoidCallback effect(void Function() callback, {String? name}) =>
-    Effect(callback, name: name).dispose;
 
 // ─── Widget Consumer ────────────────────────────────────────────────────
 
@@ -339,9 +214,9 @@ class SignalElement extends StatelessElement with ConsumerMixin {
     super.unmount();
   }
 
-  /// Rebuilds only when a source this element read actually moved. A
-  /// derivation that recomputed to an equal value keeps its version, so the
-  /// element is left alone.
+  /// Rebuilds only when a source this element read actually moved. A signal
+  /// write that lands on an equal value keeps its version, so the element is
+  /// left alone.
   @override
   VoidCallback get onNotify => () {
     if (hasChanged) markNeedsBuild();

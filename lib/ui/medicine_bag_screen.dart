@@ -1,6 +1,6 @@
 import 'package:emergent_stocks/business/medicine_bag.dart';
-import 'package:emergent_stocks/business/stocks_manager.dart';
-import 'package:emergent_stocks/models/emergent_stock.dart';
+import 'package:emergent_stocks/domain/models/emergent_stock.dart';
+import 'package:emergent_stocks/domain/repositories/stocks_repository.dart';
 import 'package:emergent_stocks/ui/delete_stock_dialog.dart';
 import 'package:emergent_stocks/ui/dispense_dialog.dart';
 import 'package:emergent_stocks/ui/new_stock_dialog.dart';
@@ -8,17 +8,16 @@ import 'package:emergent_stocks/ui/stock_details_screen.dart';
 import 'package:emergent_stocks/ui/theme/liquid_glass.dart';
 import 'package:emergent_stocks/utils/core.dart';
 import 'package:emergent_stocks/utils/medicine_expiry.dart';
-import 'package:emergent_stocks/utils/navigation.dart' show router;
+import 'package:emergent_stocks/utils/navigation.dart';
 import 'package:emergent_stocks/utils/provider.dart';
 import 'package:flutter/material.dart';
-import 'package:navigation/navigation.dart';
 
 class MedicineBagScreen extends SignalConsumer {
   const MedicineBagScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final stocksManager = context(stocksProvider);
+    final stocksManager = context(stocksRepositoryProvider);
     final filter = context(medicineBagFilterProvider);
     final colors = Theme.of(context).colorScheme;
 
@@ -295,7 +294,8 @@ class _MedicineBagRow extends StatelessWidget {
                     icon: Icons.emergency,
                   ),
                 GlassPill(
-                  label: 'ID ${medicine.id}',
+                  label:
+                      'ID ${medicine.id.length > 8 ? medicine.id.substring(0, 8) : medicine.id}',
                   color: colors.outline,
                 ),
               ],

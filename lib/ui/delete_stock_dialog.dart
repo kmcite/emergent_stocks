@@ -1,9 +1,10 @@
-import 'package:emergent_stocks/business/stocks_manager.dart';
-import 'package:emergent_stocks/models/emergent_stock.dart';
+import 'package:emergent_stocks/domain/models/emergent_stock.dart';
+import 'package:emergent_stocks/domain/repositories/stocks_repository.dart';
+import 'package:emergent_stocks/ui/dashboard_screen.dart';
 import 'package:emergent_stocks/ui/theme/liquid_glass.dart';
 import 'package:emergent_stocks/utils/core.dart';
+import 'package:emergent_stocks/utils/navigation.dart';
 import 'package:flutter/material.dart';
-import 'package:navigation/navigation.dart';
 
 class DeleteStockDialog extends SignalConsumer {
   const DeleteStockDialog({super.key, required this.stock});
@@ -11,7 +12,7 @@ class DeleteStockDialog extends SignalConsumer {
 
   @override
   Widget build(BuildContext context) {
-    final stocksManager = stocksProvider(context);
+    final stocksManager = stocksRepositoryProvider(context);
     final colors = Theme.of(context).colorScheme;
 
     return GlassDialogShell(
@@ -38,11 +39,12 @@ class DeleteStockDialog extends SignalConsumer {
                 style: FilledButton.styleFrom(
                   backgroundColor: colors.error.withValues(alpha: 0.85),
                 ),
-                onPressed: () {
-                  stocksManager.removeStock(stock);
-                  if (context.mounted) {
-                    context.popUntil((route) => route.isFirst);
-                  }
+                onPressed: () async {
+                  await stocksManager.removeStock(stock);
+                  if (!context.mounted) return;
+                  final appRouter = router(context);
+                  context.pop();
+                  appRouter.clearAndNavigate(const DashboardScreen());
                 },
                 child: const Text('Remove'),
               ),

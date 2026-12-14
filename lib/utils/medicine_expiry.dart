@@ -1,4 +1,4 @@
-import 'package:emergent_stocks/models/emergent_stock.dart';
+import 'package:emergent_stocks/domain/models/emergent_stock.dart';
 import 'package:flutter/material.dart';
 
 enum ExpiryStatus { unknown, good, soon, expired }

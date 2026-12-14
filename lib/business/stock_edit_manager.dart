@@ -1,14 +1,14 @@
-import 'package:emergent_stocks/models/emergent_stock.dart';
-import 'package:emergent_stocks/services/database.dart';
+import 'package:emergent_stocks/domain/models/emergent_stock.dart';
+import 'package:emergent_stocks/domain/repositories/stocks_repository.dart';
 import 'package:emergent_stocks/utils/core.dart';
 import 'package:emergent_stocks/utils/medicine_expiry.dart';
 import 'package:emergent_stocks/utils/provider.dart';
 
 final stockEditProvider = provider(
-  (f) => StockEditManager(databaseServiceProvider(f)),
+  (f) => StockEditManager(stocksRepositoryProvider(f)),
 );
 
-class StockEditManager(final DatabaseService db) {
+class StockEditManager(final StocksRepository stocks) {
   final name = signal('');
   final genericName = signal('');
   final strength = signal('');
@@ -16,7 +16,7 @@ class StockEditManager(final DatabaseService db) {
   final forEmergency = signal(false);
   final notes = signal('');
   final expiryDateMs = signal(0);
-  final editingId = nullSignal<int>(name: 'stockEditId');
+  final editingId = nullSignal<String>(name: 'stockEditId');
 
   void loadFrom(EmergentStock stock) {
     if (editingId() == stock.id) return;
@@ -57,33 +57,21 @@ class StockEditManager(final DatabaseService db) {
       parsedCount != null &&
       editingId() != null;
 
-  void save({
-    required List<EmergentStock> allStocks,
-    void Function()? onSaved,
-  }) {
+  Future<void> save({void Function()? onSaved}) async {
     if (!isValid) return;
 
-    final id = editingId()!;
-    EmergentStock? original;
-    for (final s in allStocks) {
-      if (s.id == id) {
-        original = s;
-        break;
-      }
-    }
-    if (original == null) return;
-
-    db.put(
-      original
-        ..name = name().trim()
-        ..genericName = genericName().trim()
-        ..strength = strength().trim()
-        ..count = parsedCount!
-        ..forEmergency = forEmergency()
-        ..notes = notes().trim()
-        ..expiryDateMs = expiryDateMs(),
+    final stock = EmergentStock(
+      id: editingId()!,
+      name: name().trim(),
+      genericName: genericName().trim(),
+      strength: strength().trim(),
+      count: parsedCount!,
+      forEmergency: forEmergency(),
+      notes: notes().trim(),
+      expiryDateMs: expiryDateMs(),
     );
 
+    await stocks.putStock(stock);
     editingId.set(null);
     onSaved?.call();
   }

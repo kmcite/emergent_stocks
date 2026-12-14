@@ -1,7 +1,10 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
-/// iOS-style “liquid glass” look using transparency, borders, and gradients only
-/// (no [BackdropFilter] / blur).
+/// iOS-style “liquid glass” look using transparency, borders, and gradients.
+/// Real backdrop blur is used sparingly — only on overlays like dialogs —
+/// because [BackdropFilter] is the most expensive paint operation in Flutter.
 class LiquidGlassTheme {
   static ThemeData theme(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
@@ -20,7 +23,6 @@ class LiquidGlassTheme {
 
     return ThemeData(
       useMaterial3: true,
-      fontFamily: 'SUSE Mono',
       brightness: brightness,
       colorScheme: base,
       scaffoldBackgroundColor: Colors.transparent,
@@ -79,10 +81,79 @@ class LiquidGlassTheme {
         style: _glassOutlinedStyle(isDark, base, glassBorder),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: _glassTextStyle(isDark, base),
+        style: _glassTextStyle(base, glassBorder),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          foregroundColor: base.onSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(_buttonRadius),
+          ),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: glassFill,
+        selectedColor: base.primary.withValues(alpha: isDark ? 0.35 : 0.28),
+        secondarySelectedColor: base.primary.withValues(
+          alpha: isDark ? 0.35 : 0.28,
+        ),
+        checkmarkColor: base.primary,
+        labelStyle: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: base.onSurface,
+        ),
+        side: BorderSide(color: glassBorder),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(_buttonRadius),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: isDark
+            ? const Color(0xFF1C2438).withValues(alpha: 0.92)
+            : Colors.white.withValues(alpha: 0.9),
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(_buttonRadius),
+          side: BorderSide(color: glassBorder),
+        ),
+        contentTextStyle: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          color: base.onSurface,
+        ),
+      ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: isDark
+            ? const Color(0xFF141A33).withValues(alpha: 0.9)
+            : Colors.white.withValues(alpha: 0.9),
+        elevation: 0,
+        headerBackgroundColor: base.primary.withValues(
+          alpha: isDark ? 0.35 : 0.22,
+        ),
+        headerForegroundColor: base.onSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: glassBorder),
+        ),
       ),
     );
   }
+
+  // Shared button metrics — every button style in the app uses these so
+  // Filled/Outlined/Text actions line up in the same row.
+  static const double _buttonHeight = 48;
+  static const double _buttonRadius = 14;
+  static const EdgeInsets _buttonPadding = EdgeInsets.symmetric(
+    horizontal: 16,
+    vertical: 12,
+  );
+  static const TextStyle _buttonTextStyle = TextStyle(
+    fontSize: 13,
+    fontWeight: FontWeight.w600,
+  );
 
   static ButtonStyle _glassFilledStyle(
     bool isDark,
@@ -93,9 +164,12 @@ class LiquidGlassTheme {
       elevation: 0,
       backgroundColor: base.primary.withValues(alpha: isDark ? 0.55 : 0.72),
       foregroundColor: Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      padding: _buttonPadding,
+      minimumSize: const Size(0, _buttonHeight),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      textStyle: _buttonTextStyle,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(_buttonRadius),
         side: BorderSide(
           color: Colors.white.withValues(alpha: isDark ? 0.28 : 0.45),
         ),
@@ -111,20 +185,31 @@ class LiquidGlassTheme {
     return OutlinedButton.styleFrom(
       elevation: 0,
       foregroundColor: base.onSurface,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      padding: _buttonPadding,
+      minimumSize: const Size(0, _buttonHeight),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      textStyle: _buttonTextStyle,
       side: BorderSide(color: glassBorder, width: 1.2),
       backgroundColor: isDark
           ? Colors.white.withValues(alpha: 0.06)
           : Colors.white.withValues(alpha: 0.38),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(_buttonRadius),
+      ),
     );
   }
 
-  static ButtonStyle _glassTextStyle(bool isDark, ColorScheme base) {
+  static ButtonStyle _glassTextStyle(ColorScheme base, Color glassBorder) {
     return TextButton.styleFrom(
       foregroundColor: base.primary,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      padding: _buttonPadding,
+      minimumSize: const Size(0, _buttonHeight),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      textStyle: _buttonTextStyle,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(_buttonRadius),
+        side: BorderSide(color: glassBorder.withValues(alpha: 0.6)),
+      ),
     );
   }
 }
@@ -246,12 +331,17 @@ class GlassPanel extends StatelessWidget {
     this.padding = const EdgeInsets.all(16),
     this.radius = 20,
     this.tint,
+    this.blur = 0,
   });
 
   final Widget child;
   final EdgeInsets padding;
   final double radius;
   final Color? tint;
+
+  /// Backdrop blur sigma. `0` (default) keeps the panel cheap — only enable
+  /// on overlays that sit above busy content (dialogs, sheets).
+  final double blur;
 
   @override
   Widget build(BuildContext context) {
@@ -265,7 +355,7 @@ class GlassPanel extends StatelessWidget {
             ? Colors.black.withValues(alpha: 0.42)
             : Colors.white.withValues(alpha: 0.72));
 
-    return Container(
+    final panel = Container(
       padding: padding,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
@@ -287,6 +377,18 @@ class GlassPanel extends StatelessWidget {
         ],
       ),
       child: child,
+    );
+
+    if (blur <= 0) return panel;
+
+    // Clip first so the blur is confined to the rounded panel, then filter
+    // the backdrop, then paint the glass fill + border on top.
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+        child: panel,
+      ),
     );
   }
 }
@@ -314,6 +416,7 @@ class GlassDialogShell extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 440),
         child: GlassPanel(
           padding: const EdgeInsets.fromLTRB(20, 16, 12, 20),
+          blur: 20,
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -343,6 +446,132 @@ class GlassDialogShell extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A tappable row styled like the rest of the glass UI — rounded panel,
+/// hairline border, ink ripple. Drop-in replacement for a plain [ListTile]
+/// in forms and dialogs.
+class GlassTile extends StatelessWidget {
+  const GlassTile({
+    super.key,
+    this.leading,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+  });
+
+  final Widget? leading;
+  final Widget title;
+  final Widget? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return GlassPanel(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      radius: 16,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  if (leading != null) ...[
+                    IconTheme(
+                      data: IconThemeData(color: colors.primary, size: 22),
+                      child: leading!,
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 2,
+                      children: [
+                        DefaultTextStyle(
+                          style: Theme.of(context).textTheme.titleSmall!,
+                          child: title,
+                        ),
+                        if (subtitle != null)
+                          DefaultTextStyle(
+                            style: Theme.of(context).textTheme.bodySmall!
+                                .copyWith(
+                                  color: colors.onSurface.withValues(
+                                    alpha: 0.65,
+                                  ),
+                                ),
+                            child: subtitle!,
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (trailing != null) ...[
+                    const SizedBox(width: 8),
+                    trailing!,
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Liquid-glass date picker — the full Material [DatePickerDialog] (calendar,
+/// year selection, manual input) inside a [GlassPanel] with rounded borders.
+/// Drop-in replacement for `showDatePicker`.
+Future<DateTime?> showGlassDatePicker(
+  BuildContext context, {
+  required DateTime initialDate,
+  required DateTime firstDate,
+  required DateTime lastDate,
+  String? helpText,
+  String? cancelText,
+  String? confirmText,
+}) {
+  return showDialog<DateTime>(
+    context: context,
+    builder: (dialogContext) {
+      return Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: 24,
+          vertical: 24,
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: GlassPanel(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+            radius: 24,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: DatePickerDialog(
+                initialDate: initialDate,
+                firstDate: firstDate,
+                lastDate: lastDate,
+                helpText: helpText,
+                cancelText: cancelText,
+                confirmText: confirmText,
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class GlassPill extends StatelessWidget {

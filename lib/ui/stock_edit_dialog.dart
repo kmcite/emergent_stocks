@@ -1,20 +1,20 @@
 import 'package:emergent_stocks/business/stock_edit_manager.dart';
-import 'package:emergent_stocks/business/stocks_manager.dart';
-import 'package:emergent_stocks/models/emergent_stock.dart';
+import 'package:emergent_stocks/domain/models/emergent_stock.dart';
+import 'package:emergent_stocks/domain/repositories/stocks_repository.dart';
 import 'package:emergent_stocks/ui/medicine_form_fields.dart';
 import 'package:emergent_stocks/ui/theme/liquid_glass.dart';
 import 'package:emergent_stocks/utils/core.dart';
+import 'package:emergent_stocks/utils/navigation.dart';
 import 'package:flutter/material.dart';
-import 'package:navigation/navigation.dart';
 
 class StockEditDialog extends SignalConsumer {
-  final int stockId;
+  final String stockId;
 
   const StockEditDialog({super.key, required this.stockId});
 
   @override
   Widget build(BuildContext context) {
-    final stocks = stocksProvider(context);
+    final stocks = stocksRepositoryProvider(context);
     final edit = stockEditProvider(context);
 
     EmergentStock? medicine;
@@ -114,10 +114,8 @@ class StockEditDialog extends SignalConsumer {
               const SizedBox(width: 12),
               FilledButton(
                 onPressed: edit.isValid
-                    ? () => edit.save(
-                        allStocks: stocks.stocks.toList(),
-                        onSaved: context.pop,
-                      )
+                    ? () async =>
+                          edit.save(onSaved: context.pop)
                     : null,
                 child: const Text('Save'),
               ),

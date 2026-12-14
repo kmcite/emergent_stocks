@@ -2,8 +2,8 @@ import 'package:emergent_stocks/business/new_stock_manager.dart';
 import 'package:emergent_stocks/ui/medicine_form_fields.dart';
 import 'package:emergent_stocks/ui/theme/liquid_glass.dart';
 import 'package:emergent_stocks/utils/core.dart';
+import 'package:emergent_stocks/utils/navigation.dart';
 import 'package:flutter/material.dart';
-import 'package:navigation/navigation.dart';
 
 class NewStockDialog extends SignalConsumer {
   const NewStockDialog({super.key});
@@ -97,7 +97,7 @@ class NewStockDialog extends SignalConsumer {
               const SizedBox(width: 12),
               FilledButton(
                 onPressed: form.isNewStockValid
-                    ? () => form.put(onStockSaved: context.pop)
+                    ? () async => form.put(onStockSaved: context.pop)
                     : null,
                 child: const Text('Save to bag'),
               ),

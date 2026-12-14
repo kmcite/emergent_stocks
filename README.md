@@ -1,6 +1,6 @@
 # emergent_stocks
 
-Flutter app for your **medicine bag**: what you carry daily, **expiry dates**, and **emergency** meds (EpiPen, nitro, etc.). Data is stored locally with **ObjectBox**; theme uses a **liquid glass** look (translucent panels, no blur). Optional PocketBase sync stays behind `lib/sync/`.
+Flutter app for your **medicine bag**: what you carry daily, **expiry dates**, and **emergency** meds (EpiPen, nitro, etc.). Data is stored locally in the shared on-device SQLite database via the `shared_database` package; theme uses a **liquid glass** look (translucent panels, selective backdrop blur on overlays).
 
 This document doubles as the **project conventions** reference for new work in this repo.
 
@@ -12,10 +12,9 @@ This document doubles as the **project conventions** reference for new work in t
 | --- | --- |
 | SDK | Dart `^3.13.0` (primary constructors, `this { }` initializer blocks) |
 | UI | Flutter Material 3, global font **SUSE Mono** |
-| Persistence | ObjectBox 5.x + `path_provider`; prefs via `shared_preferences` |
-| Optional sync | Hybrid push/pull via `lib/sync/` (PocketBase REST); app code never imports it |
+| Persistence | `shared_database` (shared on-device SQLite, JSON collections); small settings via its preferences API |
 | Routing | Custom `AppRouter` (`lib/utils/router.dart`) + `MaterialApp.router` |
-| Modals | Local `navigation` package (`../navigation`) — `context.pushDialog`, etc. |
+| Modals | `context.pushDialog` (utils/navigation.dart, wraps `showDialog`) |
 | State | In-house **signals** + **providers** (not Riverpod/Bloc) |
 
 ---
@@ -25,18 +24,18 @@ This document doubles as the **project conventions** reference for new work in t
 ```
 lib/
   main.dart              # WidgetsFlutterBinding, ProviderScope, Application
-  models/                # @Entity() ObjectBox models
-  services/              # DatabaseService (local source of truth)
-  sync/                  # Optional backend sync only — do not import from ui/business
-  business/              # Domain “managers” + top-level *Provider declarations
+  domain/
+    models/              # Plain Dart models with toJson/fromJson
+    repositories/        # StocksRepository, DispenseRepository (data access + signals)
+  services/              # DatabaseService (shared_database wrapper)
+  business/              # Form/UI “managers” + top-level *Provider declarations
   ui/                    # Screens and dialogs (active UI layer)
   utils/
-    core.dart            # Signal, Computed, Effect, SignalConsumer
+    core.dart            # Signal, SignalConsumer (reactive graph)
     provider.dart        # ProviderScope, provider(), context(provider)
-    collections.dart     # ListSignal, MapSignal, SetSignal
+    collections.dart     # ListSignal
     router.dart          # AppRouter, page stack
     navigation.dart      # router provider + push/pop (pages vs dialogs)
-  objectbox.g.dart       # Generated — do not edit by hand
 ```
 
 **Screens:** `dashboard_screen`, `medicine_bag_screen`, `settings_screen`, `stock_details_screen`; dialogs for add, edit, dispense, delete.
@@ -52,32 +51,30 @@ lib/
 
 ### Dependency injection — `provider.dart`
 
-- Declare dependencies as top-level finals: `final stocksProvider = provider((f) => StocksManager(databaseServiceProvider(f)));`
-- Read in widgets: `context(stocksProvider)` or `stocksProvider(context)` (same API).
+- Declare dependencies as top-level finals: `final stocksRepositoryProvider = provider((f) => StocksRepository(databaseServiceProvider(f)));`
+- Read in widgets: `context(stocksRepositoryProvider)` or `stocksRepositoryProvider(context)` (same API).
 - One cached instance per provider per `ProviderScope`.
 - Services like `DatabaseService` are created through providers, not global singletons.
 
-Naming: **`<feature>Provider`** for the `Provider` token; **`<Feature>Manager`** or **`<Feature>Signals`** for the implementation class in `business/`.
+Naming: **`<feature>Provider`** for the `Provider` token; **`<Feature>Manager`** for the implementation class in `business/` (repositories in `domain/repositories/` use `<Feature>Repository`).
 
 ### Reactive UI — `core.dart`
 
 - **`Signal<T>`** — writable cell; read with `signal()` or `.value`; use `.set` / `.state =` in callbacks.
-- **`Computed<T>`** — derived values.
-- **`ListSignal` / `MapSignal` / `SetSignal`** — reactive collections (`lib/utils/collections.dart`).
+- **`ListSignal`** — reactive list (`lib/utils/collections.dart`).
 - **`SignalConsumer`** — base class for widgets that should rebuild when signals read **during `build`** change.
 
 **Rules:**
 
 - Read signals only in `build()` (or code `build` calls directly). Do not read signals inside `ListView.itemBuilder`, dialog builders, or other lazy callbacks without passing values from `build`.
-- Prefer signals for form state and lists the UI binds to (see `NewStockManager`, `StocksManager`, `SettingsSignals`).
-- Use `untrack()` when a read must not create a dependency.
+- Prefer signals for form state and lists the UI binds to (see `NewStockManager`, `StocksRepository`, `SettingsManager`).
 
-### Routing — two navigators
+### Routing — pages and dialogs
 
 | Action | API | Import |
 | --- | --- | --- |
 | Full-screen pages | `context.push(StockDetailsScreen(...))`, `context.pop()` | `emergent_stocks/utils/navigation.dart` |
-| Dialogs / sheets | `context.pushDialog(MyDialog())`, `context.pop()` | `package:navigation/navigation.dart` |
+| Dialogs / sheets | `context.pushDialog(MyDialog())`, `context.pop()` | `emergent_stocks/utils/navigation.dart` |
 
 `navigation.dart` (app) delegates `pop` to the modal route when not on the root page route, otherwise to `AppRouter`.
 
@@ -87,59 +84,16 @@ Naming: **`<feature>Provider`** for the `Provider` token; **`<Feature>Manager`**
 
 ### Data — `DatabaseService`
 
-- ObjectBox store under app documents: `emergent_stocks`.
-- CRUD: `put`, `get`, `getAll`, `remove`, `removeAll`.
-- Live queries: `watch<T>()` streams (used to feed `ListSignal`s).
-- Prefs: `save` / `read` / `watchKey` for small settings (e.g. theme).
-
-After changing `@Entity()` models, regenerate:
-
-```bash
-dart run build_runner build --delete-conflicting-outputs
-```
+- Wraps `SharedDatabase` (`sharedDatabaseProvider`, opened in `main()`).
+- Two collections: `stocks` and `dispenses`; each record is a JSON document with a string id.
+- Writes are async (`putStock`, `removeStock`, `putDispense`); reads stream via `watchStocks()` / `watchDispenses()`, which poll the shared database and feed the managers' `ListSignal`s.
+- Small settings (e.g. theme) go through `SharedDatabase.getPreference` / `setPreference` — see `SettingsManager`.
 
 ### Models
 
-- ObjectBox entities in `lib/models/` with `@Entity()`, `@Id()`, sensible defaults.
-- Example: `EmergentStock` — `name`, `genericName`, `strength`, `count`, `expiryDateMs`, `forEmergency`, `notes`, plus sync fields `remoteId`, `updatedAtMs`.
-- UI theme: `lib/ui/theme/liquid_glass.dart` — gradients, semi-transparent surfaces, hairline borders (**no** `BackdropFilter`).
-
-### Optional cloud sync (PocketBase)
-
-**Rule:** UI and `business/` talk only to `DatabaseService`. Sync is a sidecar started from `main.dart` via `syncCoordinatorProvider`.
-
-| Piece | Role |
-| --- | --- |
-| `DatabaseService` | Source of truth; enqueues `SyncOutboxEntry` on every local stock put/delete |
-| `SyncCoordinator` | Periodic pull + debounced push when the outbox changes |
-| `SyncEngine` | Push outbox, then pull remote deltas (hybrid) |
-| `PocketBaseStockGateway` | Only PocketBase-specific code (REST under `lib/sync/remote/`) |
-
-**Conflict handling:** Last-write-wins on `updatedAtMs`. Pull skips rows that are newer locally or still have a pending outbox upsert.
-
-**Enable sync** (SharedPreferences via `DatabaseService.save`, no PocketBase types in app code):
-
-| Key | Value |
-| --- | --- |
-| `sync_enabled` | `true` |
-| `sync_base_url` | e.g. `http://127.0.0.1:8090` |
-| `sync_superuser_email` / `sync_superuser_password` | PocketBase superuser (set in **Settings**; used only by `lib/sync/`) |
-| `sync_auth_token` | Cached token after sign-in (cleared when sync settings change) |
-**PocketBase collection** — fixed name `emergent_stocks` (`SyncConfig.defaultCollectionName`; create in Admin UI):
-
-| Field | Type |
-| --- | --- |
-| `name` | Text |
-| `count` | Number |
-| `generic_name` | Text |
-| `strength` | Text |
-| `expiry_date_ms` | Number |
-| `for_emergency` | Bool |
-| `notes` | Text |
-| `local_id` | Number |
-| `updated_ms` | Number |
-
-Open API list/create/update/delete rules must allow the token you configure (or use an admin token for prototypes).
+- Plain Dart classes in `lib/domain/models/` with `toJson()` / `fromJson()` and a `String id` assigned on first save.
+- Example: `EmergentStock` — `name`, `genericName`, `strength`, `count`, `expiryDateMs`, `forEmergency`, `notes`.
+- UI theme: `lib/ui/theme/liquid_glass.dart` — gradients, semi-transparent surfaces, hairline borders, and selective `BackdropFilter` blur (`GlassPanel.blur`, enabled on dialogs).
 
 ---
 
@@ -158,8 +112,8 @@ Open API list/create/update/delete rules must allow the token you configure (or 
 ## Business layer conventions
 
 - Managers receive dependencies via **constructor** (often `final` primary constructor params).
-- Side effects on construction: `this { db.watch<EmergentStock>().listen(stocks.set); }` pattern in `StocksManager`.
-- Persist changes only through `DatabaseService` / `StocksManager.putStock` / `updateStock` / `removeStock` — keep widgets thin.
+- Side effects on construction: `this { _db.watchStocks().listen(stocks.set); }` pattern in `StocksRepository`.
+- Persist changes only through `DatabaseService` / `StocksRepository.putStock` / `updateStock` / `removeStock` — keep widgets thin. Mutations are `Future`s; await them when ordering matters (e.g. dispense), otherwise let them run.
 - Callback hooks like `onStockSaved`, `onFormCleared` for navigation after save (typically `context.pop`).
 
 ---
@@ -173,16 +127,16 @@ Open API list/create/update/delete rules must allow the token you configure (or 
 
 ---
 
-## Local path dependency
+## Local path dependencies
 
-`pubspec.yaml` references the sibling package:
+`pubspec.yaml` references sibling/local packages:
 
 ```yaml
-navigation:
-  path: ../navigation
+shared_database:
+  path: C://Users//Adn//Desktop//next_generation//shared_database
 ```
 
-Clone or keep `navigation` beside this repo when resolving dependencies.
+Keep `shared_database` at that location (or update the path) when resolving dependencies.
 
 ---
 
@@ -213,8 +167,8 @@ dart run flutter_native_splash:create
 
 ## Working agreement (for follow-up tasks)
 
-1. Match existing layering: `models` → `services` → `business` (+ provider) → `ui` (`SignalConsumer`).
-2. Use custom router for pages, `navigation` package for dialogs.
-3. Regenerate ObjectBox after model changes.
+1. Match existing layering: `domain/models` → `domain/repositories` + `services` → `business` → `ui` (`SignalConsumer`).
+2. Use the custom router (`utils/navigation.dart`) for pages and dialogs.
+3. Keep models as plain JSON-serializable classes; `DatabaseService` owns collection names.
 4. Do not revive `lib/features/` or LocatorScope unless explicitly migrating the whole app.
 5. Keep diffs focused; mirror naming and patterns in the nearest similar file (`new_stock_dialog.dart` / `NewStockManager` are good references for new forms).

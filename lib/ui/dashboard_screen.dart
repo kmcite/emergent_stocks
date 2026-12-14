@@ -1,24 +1,27 @@
-import 'package:emergent_stocks/business/dispense_manager.dart';
-import 'package:emergent_stocks/business/stocks_manager.dart';
-import 'package:emergent_stocks/models/dispense_record.dart';
+import 'package:emergent_stocks/business/dispense_edit_manager.dart';
+import 'package:emergent_stocks/domain/models/dispense_record.dart';
+import 'package:emergent_stocks/domain/repositories/dispense_repository.dart';
+import 'package:emergent_stocks/domain/repositories/stocks_repository.dart';
+import 'package:emergent_stocks/ui/delete_dispense_dialog.dart';
 import 'package:emergent_stocks/ui/dispense_dialog.dart';
+import 'package:emergent_stocks/ui/dispense_edit_dialog.dart';
+import 'package:emergent_stocks/ui/dispensations_screen.dart';
 import 'package:emergent_stocks/ui/medicine_bag_screen.dart';
 import 'package:emergent_stocks/ui/settings_screen.dart';
 import 'package:emergent_stocks/ui/theme/liquid_glass.dart';
 import 'package:emergent_stocks/utils/core.dart';
 import 'package:emergent_stocks/business/medicine_bag.dart';
-import 'package:emergent_stocks/utils/navigation.dart' show router;
+import 'package:emergent_stocks/utils/navigation.dart';
 import 'package:emergent_stocks/utils/provider.dart';
 import 'package:flutter/material.dart';
-import 'package:navigation/navigation.dart';
 
 class DashboardScreen extends SignalConsumer {
   const DashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final stocks = context(stocksProvider);
-    final dispense = context(dispenseProvider);
+    final stocks = context(stocksRepositoryProvider);
+    final dispense = context(dispenseRepositoryProvider);
     final colors = Theme.of(context).colorScheme;
 
     final now = DateTime.now();
@@ -137,9 +140,21 @@ class DashboardScreen extends SignalConsumer {
             label: const Text('Open Medicine Bag'),
           ),
           const SizedBox(height: 20),
-          Text(
-            'Recent dispensations',
-            style: Theme.of(context).textTheme.titleLarge,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Recent dispensations',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              if (recent.isNotEmpty)
+                TextButton(
+                  onPressed: () =>
+                      router(context).push(const DispensationsScreen()),
+                  child: const Text('View all'),
+                ),
+            ],
           ),
           const SizedBox(height: 8),
           if (recent.isEmpty)
@@ -155,7 +170,15 @@ class DashboardScreen extends SignalConsumer {
             ...recent.map(
               (r) => Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: _DispenseTile(record: r),
+                child: _DispenseTile(
+                  record: r,
+                  onEdit: () {
+                    dispenseEditProvider(context).loadFrom(r);
+                    context.pushDialog(DispenseEditDialog(record: r));
+                  },
+                  onDelete: () =>
+                      context.pushDialog(DeleteDispenseDialog(record: r)),
+                ),
               ),
             ),
         ],
@@ -230,12 +253,19 @@ class _MetricCell extends StatelessWidget {
 }
 
 class _DispenseTile extends StatelessWidget {
-  const _DispenseTile({required this.record});
+  const _DispenseTile({
+    required this.record,
+    required this.onEdit,
+    required this.onDelete,
+  });
 
   final DispenseRecord record;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final when = DateTime.fromMillisecondsSinceEpoch(record.dispensedAtMs);
     final time =
         '${when.year}-${when.month.toString().padLeft(2, '0')}-${when.day.toString().padLeft(2, '0')} '
@@ -269,7 +299,33 @@ class _DispenseTile extends StatelessWidget {
               ],
             ),
           ),
-          Text(time, style: Theme.of(context).textTheme.labelSmall),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(time, style: Theme.of(context).textTheme.labelSmall),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Edit',
+                    onPressed: onEdit,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  IconButton(
+                    tooltip: 'Delete',
+                    onPressed: onDelete,
+                    icon: Icon(
+                      Icons.delete_outline,
+                      size: 18,
+                      color: colors.error,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+              ),
+            ],
+          ),
         ],
       ),
     );

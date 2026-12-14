@@ -1,10 +1,7 @@
 import 'package:emergent_stocks/business/settings.dart';
-import 'package:emergent_stocks/sync/sync_coordinator.dart';
-import 'package:emergent_stocks/sync/sync_config.dart';
 import 'package:emergent_stocks/ui/theme/liquid_glass.dart';
 import 'package:emergent_stocks/utils/core.dart';
 import 'package:emergent_stocks/utils/navigation.dart';
-import 'package:emergent_stocks/utils/provider.dart';
 import 'package:flutter/material.dart';
 
 class SettingsScreen extends SignalConsumer {
@@ -12,10 +9,6 @@ class SettingsScreen extends SignalConsumer {
 
   @override
   Widget build(BuildContext context) {
-    final settings = context(settingsProvider);
-    final sync = context(syncCoordinatorProvider);
-    final colors = Theme.of(context).colorScheme;
-
     return GlassScaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -29,124 +22,19 @@ class SettingsScreen extends SignalConsumer {
         children: [
           _SectionHeader(title: 'Appearance', icon: Icons.palette_outlined),
           const SizedBox(height: 8),
-          GlassPanel(
-            child: _ThemeControls(settings: settings),
-          ),
-          const SizedBox(height: 24),
-          _SectionHeader(title: 'Cloud sync', icon: Icons.cloud_sync_outlined),
-          const SizedBox(height: 8),
-          GlassPanel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 14,
-              children: [
-                Text(
-                  'Optional backup when a sync server runs on this device '
-                  '(e.g. PocketBase in Termux). Your bag stays local-first.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colors.onSurface.withValues(alpha: 0.75),
-                  ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Enable cloud sync'),
-                  value: settings.syncEnabled(),
-                  onChanged: (v) => settings.syncEnabled.set(v),
-                ),
-                TextFormField(
-                  initialValue: settings.syncBaseUrl(),
-                  decoration: const InputDecoration(
-                    labelText: 'Server URL',
-                    hintText: 'http://127.0.0.1:8090',
-                    prefixIcon: Icon(Icons.link),
-                  ),
-                  onChanged: settings.syncBaseUrl.set,
-                ),
-                TextFormField(
-                  initialValue: settings.syncSuperuserEmail(),
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(
-                    labelText: 'Administrator email',
-                    prefixIcon: Icon(Icons.admin_panel_settings_outlined),
-                  ),
-                  onChanged: settings.syncSuperuserEmail.set,
-                ),
-                TextFormField(
-                  initialValue: settings.syncSuperuserPassword(),
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Administrator password',
-                    prefixIcon: Icon(Icons.lock_outline),
-                  ),
-                  onChanged: settings.syncSuperuserPassword.set,
-                ),
-                Text(
-                  'Collection: ${SyncConfig.defaultCollectionName}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colors.onSurface.withValues(alpha: 0.7),
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: () {
-                    settings.applyTermuxDefaults();
-                    settings.syncBaseUrl.set(SyncConfig.defaultTermuxBaseUrl);
-                  },
-                  icon: const Icon(Icons.phone_android),
-                  label: const Text('Use Termux / localhost defaults'),
-                ),
-                if (settings.syncStatusMessage() != null)
-                  Text(
-                    settings.syncStatusMessage()!,
-                    style: TextStyle(
-                      color: colors.primary,
-                      fontSize: 13,
-                    ),
-                  ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: settings.persistSyncSettings,
-                        child: const Text('Save sync settings'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: () async {
-                          settings.persistSyncSettings();
-                          try {
-                            await sync.testConnectionAndSync();
-                            if (context.mounted) {
-                              settings.setSyncStatus(
-                                'Connected and synced successfully.',
-                              );
-                            }
-                          } catch (e) {
-                            settings.setSyncStatus('$e');
-                          }
-                        },
-                        child: const Text('Test & sync'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+          GlassPanel(child: _ThemeControls()),
         ],
       ),
     );
   }
 }
 
-class _ThemeControls extends StatelessWidget {
-  const _ThemeControls({required this.settings});
-
-  final SettingsSignals settings;
+class _ThemeControls extends SignalConsumer {
+  const _ThemeControls();
 
   @override
   Widget build(BuildContext context) {
+    final settings = settingsProvider(context);
     final followSystem = settings.followsSystem;
     final current = settings.themeMode();
     final colors = Theme.of(context).colorScheme;

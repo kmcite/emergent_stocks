@@ -19,6 +19,11 @@ extension NavigationExtension on BuildContext {
 
   Future<T?> push<T>(SignalConsumer page) => _router.push<T>(page);
 
+  /// Shows [dialog] as a modal route above everything else.
+  Future<T?> pushDialog<T>(Widget dialog) {
+    return showDialog<T>(context: this, builder: (_) => dialog);
+  }
+
   void pop<T>([T? result]) {
     final modalRoute = ModalRoute.of(this);
     if (modalRoute != null && !modalRoute.isFirst) {
